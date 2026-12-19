@@ -2,3 +2,5 @@
 [2026-12-11 11:16:33] 推送结果：Server酱:200
 [2026-12-11 11:16:33] 发现新增：名单公示 - NOIP 2026获奖名单公示
 [2026-12-11 11:16:35] 推送结果：Server酱:200
+[2026-12-19 11:55:38] 警告：陕西省新闻 抓取失败：502 Server Error: Bad Gateway for url: https://www.noi.cn/gs/xw/sx1/
+[2026-12-19 11:55:38] 警告：名单公示 抓取失败：502 Server Error: Bad Gateway for url: https://www.noi.cn/hjmd/mdgs/
