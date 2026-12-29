@@ -44,6 +44,9 @@ ROOT = Path(__file__).resolve().parent
 STATE_FILE = ROOT / "state.json"
 LOG_FILE = ROOT / "notifications.log"
 
+# 单次运行发现"新增"超过这个数，视为页面改版等异常，跳过推送只告警
+MAX_NEW_PER_RUN = 8
+
 # 文章链接形如 /gs/xw/sx1/2026-11-24/951294.shtml
 # 分页链接形如 /gs/xw/sx1/index_2.shtml，需排除
 ARTICLE_RE = re.compile(r"/(\d+)\.shtml(?:[?#]|$)")
@@ -202,19 +205,39 @@ def main():
             continue
 
         current_ids = {item["id"] for item in items}
-        known_raw = state.get(source["key"])
+        raw = state.get(source["key"])
 
-        # 该来源首次运行：只建立快照，不推送历史文章
-        if known_raw is None:
-            state[source["key"]] = sorted(current_ids)
+        if isinstance(raw, dict):
+            known = set(raw.get("ids", []))
+            latest_date = raw.get("latest_date", "")
+        elif isinstance(raw, list):  # 兼容旧格式
+            known = set(raw)
+            latest_date = ""
+        else:
+            # 该来源首次运行：只建立快照，不推送历史文章
+            state[source["key"]] = {
+                "ids": sorted(current_ids),
+                "latest_date": max((i["date"] for i in items), default=""),
+            }
             log(f"{source['name']}：首次运行，已记录 {len(current_ids)} 条，后续新增会推送")
             continue
 
-        known = set(known_raw)
         for item in items:
-            if item["id"] not in known:
-                new_items.append((source["name"], item))
-        state[source["key"]] = sorted(current_ids)
+            if item["id"] in known:
+                continue
+            # 官网列表改版时，旧文章会"回流"到第一页；日期早于上次最新日期的当历史内容跳过
+            if latest_date and item["date"] and item["date"] < latest_date:
+                continue
+            new_items.append((source["name"], item))
+
+        # ID 集合只增不减，避免列表变动后老文章再次出现时被重复推送
+        latest = max([latest_date] + [i["date"] for i in items if i["date"]])
+        state[source["key"]] = {"ids": sorted(known | current_ids), "latest_date": latest}
+
+    # 一次冒出过多"新增"通常是官网列表改版，跳过推送避免刷屏
+    if len(new_items) > MAX_NEW_PER_RUN:
+        warnings.append(f"本次发现 {len(new_items)} 条新增，疑似页面改版，已跳过推送")
+        new_items = []
 
     for source_name, item in new_items:
         message = format_message(source_name, item)
